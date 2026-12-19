@@ -13,10 +13,14 @@ class _ScanContext:
     memo = {}
 
 
+_TRANS = bytes.maketrans(b" \n", b",,")
+
+
 def _parse_integers(blob):
     try:
-        table = bytes.maketrans(b" \n", b",,")
-        body = blob.translate(table).strip(b",")
+        body = blob.translate(_TRANS)
+        if body and body[-1] == 44:
+            body = body[:-1]
         json_text = (b"[" + body + b"]").decode("ascii")
         values, pos = make_scanner(_ScanContext())(json_text, 0)
         if pos != len(json_text):
@@ -77,8 +81,7 @@ def solve():
             tokens[cursor + 1 : stop : 3],
             tokens[cursor + 2 : stop : 3],
         ):
-            if src != dst and distances[dst] is BIG:
-                graph[src].append((weight << 13) | dst)
+            graph[src].append((weight << 13) | dst)
         cursor = stop
 
         visited = 0
