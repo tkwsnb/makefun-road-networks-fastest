@@ -3,102 +3,110 @@ from _heapq import heappop, heappush
 from _json import make_scanner
 
 
-def main():
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    in_name = ""
-    for name in os.listdir(in_dir):
-        if name.endswith(".in"):
-            in_name = name
-            break
-    with open(os.path.join(in_dir, in_name), "rb") as f:
-        raw = f.read()
+class _ScanContext:
+    object_hook = None
+    object_pairs_hook = None
+    parse_constant = None
+    parse_int = int
+    parse_float = float
+    strict = True
+    memo = {}
+
+
+def _parse_integers(blob):
     try:
-        class _Ctx:
-            object_hook = None
-            parse_int = int
-            parse_float = float
-            parse_constant = None
-            strict = True
-            object_pairs_hook = None
-            memo = {}
-
-        text = (
-            b"["
-            + raw.translate(bytes.maketrans(b" \n", b",,")).strip(b",")
-            + b"]"
-        ).decode("ascii")
-        nums, end = make_scanner(_Ctx())(text, 0)
-        if end != len(text):
+        table = bytes.maketrans(b" \n", b",,")
+        body = blob.translate(table).strip(b",")
+        json_text = (b"[" + body + b"]").decode("ascii")
+        values, pos = make_scanner(_ScanContext())(json_text, 0)
+        if pos != len(json_text):
             raise ValueError
+        return values
     except Exception:
-        nums = list(map(int, raw.split()))
+        return list(map(int, blob.split()))
 
-    t = nums[0]
-    idx = 1
-    out = []
-    out_append = out.append
-    push = heappush
-    pop = heappop
-    inf = 1 << 58
-    mask = 8191
 
-    for _ in range(t):
-        n = nums[idx]
-        m = nums[idx + 1]
-        s = nums[idx + 2]
-        idx += 3
-        if m == 0:
-            idx += s
-            out_append(f"{s} 0")
+def solve():
+    src_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
+    dst_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    in_file = ""
+    for fname in os.listdir(src_dir):
+        if fname.endswith(".in"):
+            in_file = fname
+            break
+
+    with open(os.path.join(src_dir, in_file), "rb") as handle:
+        tokens = _parse_integers(handle.read())
+
+    num_maps = tokens[0]
+    cursor = 1
+    lines = []
+    add_line = lines.append
+    push_heap = heappush
+    pop_heap = heappop
+    BIG = 1 << 58
+    NODE_MASK = 8191
+
+    for _ in range(num_maps):
+        node_count = tokens[cursor]
+        road_count = tokens[cursor + 1]
+        hub_count = tokens[cursor + 2]
+        cursor += 3
+
+        if road_count == 0:
+            cursor += hub_count
+            add_line(f"{hub_count} 0")
             continue
-        if s == n:
-            idx += s + 3 * m
-            out_append(f"{n} 0")
+        if hub_count == node_count:
+            cursor += hub_count + 3 * road_count
+            add_line(f"{node_count} 0")
             continue
 
-        heap = nums[idx : idx + s]
-        idx += s
-        dist = [inf] * n
-        for h in heap:
-            dist[h] = h
-        if s > 1:
-            heap.sort()
+        pq = tokens[cursor : cursor + hub_count]
+        cursor += hub_count
+        distances = [BIG] * node_count
+        for hub in pq:
+            distances[hub] = hub
+        if hub_count > 1:
+            pq.sort()
 
-        adj = [[] for _ in range(n)]
-        end = idx + 3 * m
-        for u, v, w in zip(
-            nums[idx:end:3], nums[idx + 1 : end : 3], nums[idx + 2 : end : 3]
+        graph = [[] for _ in range(node_count)]
+        stop = cursor + 3 * road_count
+        for src, dst, weight in zip(
+            tokens[cursor:stop:3],
+            tokens[cursor + 1 : stop : 3],
+            tokens[cursor + 2 : stop : 3],
         ):
-            if u != v and dist[v] is inf:
-                adj[u].append((w << 13) | v)
-        idx = end
+            if src != dst and distances[dst] is BIG:
+                graph[src].append((weight << 13) | dst)
+        cursor = stop
 
-        settled = 0
-        total = 0
-        while heap:
-            entry = pop(heap)
-            u = entry & mask
-            if entry != dist[u]:
+        visited = 0
+        shifted_sum = 0
+        while pq:
+            item = pop_heap(pq)
+            cur = item & NODE_MASK
+            if item != distances[cur]:
                 continue
-            d_shifted = entry - u
-            total += d_shifted
-            settled += 1
-            if settled == n:
+            base = item - cur
+            shifted_sum += base
+            visited += 1
+            if visited == node_count:
                 break
-            for e in adj[u]:
-                ne = d_shifted + e
-                v = e & mask
-                if ne < dist[v]:
-                    dist[v] = ne
-                    push(heap, ne)
+            for edge in graph[cur]:
+                cand = base + edge
+                nxt = edge & NODE_MASK
+                if cand < distances[nxt]:
+                    distances[nxt] = cand
+                    push_heap(pq, cand)
 
-        out_append(f"{settled} {total >> 13}")
+        add_line(f"{visited} {shifted_sum >> 13}")
 
-    os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, in_name[:-3] + ".out"), "wb") as f:
-        f.write(("\n".join(out) + "\n").encode())
+    os.makedirs(dst_dir, exist_ok=True)
+    out_file = os.path.join(dst_dir, in_file[:-3] + ".out")
+    with open(out_file, "wb") as handle:
+        handle.write(("\n".join(lines) + "\n").encode())
 
 
 if __name__ == "__main__":
-    main()
+    solve()
