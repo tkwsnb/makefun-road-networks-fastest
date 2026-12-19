@@ -6,9 +6,9 @@
 
 ## Approach
 
-- **One-shot integer parsing**: reads the `.in` file as raw bytes, splits and maps `int` once into a flat list, and walks it with an index pointer.
-- **Packed-integer adjacency and heap entries**: packs each directed road as `(w << 13) | v` and each distance/heap entry as `(dist << 13) | node`, so edge relaxation is a single integer addition and mask with plain integer comparisons in the heap.
-- **Multi-source Dijkstra over C `_heapq`**: imports only `os` and `from _heapq import heappop, heappush` to avoid Python stdlib compile overhead, binds hot names to locals, skips adjacency construction when `M == 0` or `S == N`, and exits early as soon as all `N` nodes are settled.
+- **One-shot integer parsing:** Reads the entire `.in` file as raw bytes, splits and maps all tokens to integers once, and walks the resulting list with an index pointer.
+- **Packed-integer adjacency & heap entries:** Packs directed roads as `(weight << 13) | target` and heap/distance entries as `(distance << 13) | node` (valid for `N <= 5000 < 8192`). Relaxing an edge reduces to a single addition `(entry - u) + edge`, avoiding tuple allocation and bit shifts inside the Dijkstra loop, while skipping self-loops, edges into hubs, and trivial maps (`M == 0` or `S == N`).
+- **Multi-source Dijkstra over C `_heapq`:** Imports only `os` and `_heapq` (`heappush`, `heappop`) to avoid pure-Python stdlib import overhead, seeds all hubs at distance 0 simultaneously, skips stale heap entries, and exits early as soon as all `N` nodes are settled.
 
 ## Run it
 
